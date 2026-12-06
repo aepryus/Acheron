@@ -59,7 +59,9 @@ public class Screen {
     private var referenceIPhone: CGFloat = 375
     private var referenceIPad: CGFloat = 768
     
-    init(macSize: CGSize? = nil) {
+    /// `size` is a window's: what `resize(to:)` passes. Without one, the Mac reads its first window and iOS reads
+    /// `UIScreen.main`, held upright on an iPhone.
+    init(size: CGSize? = nil) {
         #if targetEnvironment(macCatalyst)
         
         if UIScreen.main.bounds.width <= 1800 {
@@ -71,7 +73,7 @@ public class Screen {
         model = .mac
         dimensions = .dim1194x834
         ratio = .rat143
-        let window: CGSize? = macSize ?? UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).flatMap({ $0.windows }).first?.bounds.size
+        let window: CGSize? = size ?? UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).flatMap({ $0.windows }).first?.bounds.size
         width = window?.width ?? 1194 / scaler
         height = window?.height ?? 834 / scaler
         s = 790 / 748 / scaler
@@ -88,13 +90,20 @@ public class Screen {
             model = .other
         }
     
-        let dw: CGFloat = UIScreen.main.bounds.size.width
-        let dh: CGFloat = UIScreen.main.bounds.size.height
+        let w: CGFloat
+        let h: CGFloat
+        if let size {
+            w = size.width
+            h = size.height
+        } else {
+            let dw: CGFloat = UIScreen.main.bounds.size.width
+            let dh: CGFloat = UIScreen.main.bounds.size.height
 
-        let portrait: Bool = (model == .iPhone) || (model == .iPad && Screen.iPadPortrait)
-        let w: CGFloat = portrait ? min(dw, dh) : max(dw, dh)
-        let h: CGFloat = portrait ? max(dw, dh) : min(dw, dh)
-    
+            let portrait: Bool = (model == .iPhone) || (model == .iPad && Screen.iPadPortrait)
+            w = portrait ? min(dw, dh) : max(dw, dh)
+            h = portrait ? max(dw, dh) : min(dw, dh)
+        }
+
         if w == 320 && h == 480 { dimensions = .dim320x480; ratio = .rat067 }
     
         else if w == 320 && h == 568 { dimensions = .dim320x568; ratio = .rat056 }
@@ -150,17 +159,22 @@ public class Screen {
         else { s = height / iPad }
     }
     
-#if targetEnvironment(macCatalyst)
-    /// The Mac window changed size: rebuild `width` and `height` for it. `s` stays the Mac's own, as at
-    /// launch, however tall the window: setReferenceWidth would make it the window's height over the iPad's.
+    /// The window changed size: rebuild `width` and `height` for it, as the window has them, upright or not, and
+    /// on iOS `dimensions` and `ratio` from them (the Mac's are fixed). `s` stays as launch made it, however the window is shaped: setReferenceWidth would
+    /// rebuild it from the new size. On the Mac that is the Mac's own `s`. On iOS it is the one `UIScreen.main`
+    /// gave, and on an iPhone Duo `UIScreen.main` is the outer screen (466×678) whichever screen the app is on,
+    /// even when it launches open, so opening the phone shows more rather than growing everything to the inner
+    /// screen's width (951×669). Pass the window's size, not a screen's: the window is what the app lays out in.
     /// Callers relayout afterwards.
     public static func resize(to size: CGSize) {
-        let fresh: Screen = Screen(macSize: size)
+        let fresh: Screen = Screen(size: size)
         fresh.referenceIPhone = current.referenceIPhone
         fresh.referenceIPad = current.referenceIPad
+        #if !targetEnvironment(macCatalyst)
+        fresh.s = current.s
+        #endif
         current = fresh
     }
-#endif
     
 // Static ==========================================================================================
     public static var model: Model { current.model }
